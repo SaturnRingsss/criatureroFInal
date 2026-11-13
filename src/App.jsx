@@ -40,6 +40,9 @@ const camposUsuario = (d) => ({
   stats: d.stats,
   updatedAt: serverTimestamp(),
 })
+// Campos que aceptan las reglas de Firestore en users/{uid}.
+const CAMPOS_USUARIO = ['energia', 'clicks', 'huevo', 'mejoras', 'descubiertas', 'stats', 'updatedAt']
+
 const copiar = (d) => JSON.parse(JSON.stringify({ ...d, sucio: undefined }))
 
 function textoGolpes(h) {
@@ -142,6 +145,12 @@ export default function App() {
             descubiertas: (d.descubiertas || []).filter((k) => CRIATURAS[k]),
             stats: { ...STATS_VACIAS, ...(d.stats || {}) },
             sucio: Boolean(d.huevo) && !h,
+          }
+          // Si el documento tiene campos de versiones anteriores del juego, se reescribe limpio
+          // (sin merge): las reglas rechazan cualquier campo que no sea de esta versión.
+          if (Object.keys(d).some((k) => !CAMPOS_USUARIO.includes(k)) || (d.huevo && !h)) {
+            await setDoc(ref, camposUsuario(datos.current))
+            datos.current.sucio = false
           }
           refrescar()
           // La producción pasiva se acredita desde el último guardado.

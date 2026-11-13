@@ -6,12 +6,22 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
 
-    function especieValida(e) {
-      return e in [
+    function especies() {
+      return [
         'pardin', 'roqui', 'brisa', 'hojita', 'chispi', 'brasita',
         'perezin', 'picoto', 'trepi', 'saltin', 'camu', 'manchas',
         'pufi', 'pingui', 'pinzi', 'gelly', 'corali', 'bubu'
       ];
+    }
+
+    // Un entero mayor o igual a 0 (y opcionalmente con tope).
+    function enteroEntre(v, min, max) {
+      return v is int && v >= min && v <= max;
+    }
+
+    // Si el campo k está en el mapa m, su valor es un entero entre 0 y max.
+    function campoOk(m, k, max) {
+      return !(k in m) || enteroEntre(m[k], 0, max);
     }
 
     function huevoValido(h) {
@@ -19,59 +29,48 @@ service cloud.firestore {
         h is map
         && h.keys().hasOnly(['tipo', 'criatura', 'golpes', 'necesarios'])
         && h.tipo in ['bosque', 'jungla', 'agua']
-        && especieValida(h.criatura)
-        && h.golpes is int && h.golpes >= 0
-        && h.necesarios is int && h.necesarios >= 1 && h.necesarios <= 40
-        && h.golpes <= h.necesarios
+        && h.criatura in especies()
+        && enteroEntre(h.necesarios, 1, 40)
+        && enteroEntre(h.golpes, 0, h.necesarios)
       );
     }
 
-    // Cada mejora es un mapa { clave: nivel } con el nivel dentro de su máximo.
+    // Nivel de cada mejora del árbol, dentro de su máximo.
     function mejorasValidas(m) {
       return m is map
         && m.keys().hasOnly(['fuerza', 'racha', 'descuento', 'golpes', 'entrenador', 'espacio', 'pasiva', 'offline', 'manada'])
-        && m.get('fuerza', 0) is int && m.get('fuerza', 0) >= 0 && m.get('fuerza', 0) <= 5
-        && m.get('racha', 0) is int && m.get('racha', 0) >= 0 && m.get('racha', 0) <= 3
-        && m.get('descuento', 0) is int && m.get('descuento', 0) >= 0 && m.get('descuento', 0) <= 5
-        && m.get('golpes', 0) is int && m.get('golpes', 0) >= 0 && m.get('golpes', 0) <= 4
-        && m.get('entrenador', 0) is int && m.get('entrenador', 0) >= 0 && m.get('entrenador', 0) <= 5
-        && m.get('espacio', 0) is int && m.get('espacio', 0) >= 0 && m.get('espacio', 0) <= 2
-        && m.get('pasiva', 0) is int && m.get('pasiva', 0) >= 0 && m.get('pasiva', 0) <= 5
-        && m.get('offline', 0) is int && m.get('offline', 0) >= 0 && m.get('offline', 0) <= 3
-        && m.get('manada', 0) is int && m.get('manada', 0) >= 0 && m.get('manada', 0) <= 3;
+        && campoOk(m, 'fuerza', 5) && campoOk(m, 'racha', 3) && campoOk(m, 'descuento', 5)
+        && campoOk(m, 'golpes', 4) && campoOk(m, 'entrenador', 5) && campoOk(m, 'espacio', 2)
+        && campoOk(m, 'pasiva', 5) && campoOk(m, 'offline', 3) && campoOk(m, 'manada', 3);
     }
 
+    // Estadísticas del dashboard: contadores enteros no negativos.
     function statsValidas(s) {
       return s is map
         && s.keys().hasOnly(['porToques', 'porPasiva', 'huevos', 'liberadas', 'niveles', 'reinicios'])
-        && s.get('porToques', 0) is int && s.get('porToques', 0) >= 0
-        && s.get('porPasiva', 0) is int && s.get('porPasiva', 0) >= 0
-        && s.get('huevos', 0) is int && s.get('huevos', 0) >= 0
-        && s.get('liberadas', 0) is int && s.get('liberadas', 0) >= 0
-        && s.get('niveles', 0) is int && s.get('niveles', 0) >= 0
-        && s.get('reinicios', 0) is int && s.get('reinicios', 0) >= 0;
+        && campoOk(s, 'porToques', 9007199254740991) && campoOk(s, 'porPasiva', 9007199254740991)
+        && campoOk(s, 'huevos', 9007199254740991) && campoOk(s, 'liberadas', 9007199254740991)
+        && campoOk(s, 'niveles', 9007199254740991) && campoOk(s, 'reinicios', 9007199254740991);
     }
 
+    // Colección: lista de especies descubiertas (como máximo las 18).
     function descubiertasValidas(d) {
-      return d is list && d.size() <= 18 && d.hasOnly([
-        'pardin', 'roqui', 'brisa', 'hojita', 'chispi', 'brasita',
-        'perezin', 'picoto', 'trepi', 'saltin', 'camu', 'manchas',
-        'pufi', 'pingui', 'pinzi', 'gelly', 'corali', 'bubu'
-      ]);
+      return d is list && d.size() <= 18 && d.hasOnly(especies());
+    }
+
+    function usuarioValido(d) {
+      return d.keys().hasOnly(['energia', 'clicks', 'huevo', 'mejoras', 'descubiertas', 'stats', 'updatedAt'])
+        && d.energia is int && d.energia >= 0
+        && d.clicks is int && d.clicks >= 0
+        && (!('huevo' in d) || huevoValido(d.huevo))
+        && (!('mejoras' in d) || mejorasValidas(d.mejoras))
+        && (!('stats' in d) || statsValidas(d.stats))
+        && (!('descubiertas' in d) || descubiertasValidas(d.descubiertas));
     }
 
     match /users/{uid} {
       allow read: if esDueno(uid);
-      allow create, update: if esDueno(uid)
-        && request.resource.data.keys().hasOnly(['energia', 'clicks', 'huevo', 'mejoras', 'descubiertas', 'stats', 'updatedAt'])
-        && request.resource.data.energia is int
-        && request.resource.data.energia >= 0
-        && request.resource.data.clicks is int
-        && request.resource.data.clicks >= 0
-        && huevoValido(request.resource.data.get('huevo', null))
-        && mejorasValidas(request.resource.data.get('mejoras', {}))
-        && statsValidas(request.resource.data.get('stats', {}))
-        && descubiertasValidas(request.resource.data.get('descubiertas', []));
+      allow create, update: if esDueno(uid) && usuarioValido(request.resource.data);
       allow delete: if false;
 
       match /criaturas/{id} {
@@ -81,7 +80,7 @@ service cloud.firestore {
           && request.resource.data.nombre is string
           && request.resource.data.nombre.size() >= 1
           && request.resource.data.nombre.size() <= 14
-          && especieValida(request.resource.data.especie)
+          && request.resource.data.especie in especies()
           && request.resource.data.nivel == 1
           && request.resource.data.creadaEn is int;
         allow update: if esDueno(uid)

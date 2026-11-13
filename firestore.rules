@@ -1,0 +1,96 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function esDueno(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function especieValida(e) {
+      return e in [
+        'pardin', 'roqui', 'brisa', 'hojita', 'chispi', 'brasita',
+        'perezin', 'picoto', 'trepi', 'saltin', 'camu', 'manchas',
+        'pufi', 'pingui', 'pinzi', 'gelly', 'corali', 'bubu'
+      ];
+    }
+
+    function huevoValido(h) {
+      return h == null || (
+        h is map
+        && h.keys().hasOnly(['tipo', 'criatura', 'golpes', 'necesarios'])
+        && h.tipo in ['bosque', 'jungla', 'agua']
+        && especieValida(h.criatura)
+        && h.golpes is int && h.golpes >= 0
+        && h.necesarios is int && h.necesarios >= 1 && h.necesarios <= 40
+        && h.golpes <= h.necesarios
+      );
+    }
+
+    // Cada mejora es un mapa { clave: nivel } con el nivel dentro de su máximo.
+    function mejorasValidas(m) {
+      return m is map
+        && m.keys().hasOnly(['fuerza', 'racha', 'descuento', 'golpes', 'entrenador', 'espacio', 'pasiva', 'offline', 'manada'])
+        && m.get('fuerza', 0) is int && m.get('fuerza', 0) >= 0 && m.get('fuerza', 0) <= 5
+        && m.get('racha', 0) is int && m.get('racha', 0) >= 0 && m.get('racha', 0) <= 3
+        && m.get('descuento', 0) is int && m.get('descuento', 0) >= 0 && m.get('descuento', 0) <= 5
+        && m.get('golpes', 0) is int && m.get('golpes', 0) >= 0 && m.get('golpes', 0) <= 4
+        && m.get('entrenador', 0) is int && m.get('entrenador', 0) >= 0 && m.get('entrenador', 0) <= 5
+        && m.get('espacio', 0) is int && m.get('espacio', 0) >= 0 && m.get('espacio', 0) <= 2
+        && m.get('pasiva', 0) is int && m.get('pasiva', 0) >= 0 && m.get('pasiva', 0) <= 5
+        && m.get('offline', 0) is int && m.get('offline', 0) >= 0 && m.get('offline', 0) <= 3
+        && m.get('manada', 0) is int && m.get('manada', 0) >= 0 && m.get('manada', 0) <= 3;
+    }
+
+    function statsValidas(s) {
+      return s is map
+        && s.keys().hasOnly(['porToques', 'porPasiva', 'huevos', 'liberadas', 'niveles', 'reinicios'])
+        && s.get('porToques', 0) is int && s.get('porToques', 0) >= 0
+        && s.get('porPasiva', 0) is int && s.get('porPasiva', 0) >= 0
+        && s.get('huevos', 0) is int && s.get('huevos', 0) >= 0
+        && s.get('liberadas', 0) is int && s.get('liberadas', 0) >= 0
+        && s.get('niveles', 0) is int && s.get('niveles', 0) >= 0
+        && s.get('reinicios', 0) is int && s.get('reinicios', 0) >= 0;
+    }
+
+    function descubiertasValidas(d) {
+      return d is list && d.size() <= 18 && d.hasOnly([
+        'pardin', 'roqui', 'brisa', 'hojita', 'chispi', 'brasita',
+        'perezin', 'picoto', 'trepi', 'saltin', 'camu', 'manchas',
+        'pufi', 'pingui', 'pinzi', 'gelly', 'corali', 'bubu'
+      ]);
+    }
+
+    match /users/{uid} {
+      allow read: if esDueno(uid);
+      allow create, update: if esDueno(uid)
+        && request.resource.data.keys().hasOnly(['energia', 'clicks', 'huevo', 'mejoras', 'descubiertas', 'stats', 'updatedAt'])
+        && request.resource.data.energia is int
+        && request.resource.data.energia >= 0
+        && request.resource.data.clicks is int
+        && request.resource.data.clicks >= 0
+        && huevoValido(request.resource.data.get('huevo', null))
+        && mejorasValidas(request.resource.data.get('mejoras', {}))
+        && statsValidas(request.resource.data.get('stats', {}))
+        && descubiertasValidas(request.resource.data.get('descubiertas', []));
+      allow delete: if false;
+
+      match /criaturas/{id} {
+        allow read: if esDueno(uid);
+        allow create: if esDueno(uid)
+          && request.resource.data.keys().hasOnly(['nombre', 'especie', 'nivel', 'creadaEn'])
+          && request.resource.data.nombre is string
+          && request.resource.data.nombre.size() >= 1
+          && request.resource.data.nombre.size() <= 14
+          && especieValida(request.resource.data.especie)
+          && request.resource.data.nivel == 1
+          && request.resource.data.creadaEn is int;
+        allow update: if esDueno(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nivel'])
+          && request.resource.data.nivel is int
+          && request.resource.data.nivel > resource.data.nivel
+          && request.resource.data.nivel <= 5;
+        allow delete: if esDueno(uid);
+      }
+    }
+  }
+}

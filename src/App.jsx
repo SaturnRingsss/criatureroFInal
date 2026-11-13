@@ -151,8 +151,9 @@ export default function App() {
           ultimoTick.current = Date.now()
         }
         listo.current.perfil = true
-      } catch {
-        if (activo) setErrorInicio('No se pudo cargar tu progreso. Revisá las variables de entorno y las reglas de Firestore.')
+      } catch (err) {
+        console.error('[Criaturero] Falló la carga inicial:', err)
+        if (activo) setErrorInicio(`No se pudo cargar tu progreso. Revisá las variables de entorno y las reglas de Firestore.${err?.code ? ` (código: ${err.code})` : ''}`)
       } finally {
         if (activo) setCargando(false)
       }
@@ -186,7 +187,8 @@ export default function App() {
       try {
         await setDoc(doc(db, 'users', uid), camposUsuario(d), { merge: true })
         setEstado(datos.current.sucio ? 'pendiente' : 'guardado')
-      } catch {
+      } catch (err) {
+        console.error('[Criaturero] Falló el guardado automático:', err)
         datos.current.sucio = true
         setEstado('error')
       }
@@ -289,9 +291,10 @@ export default function App() {
       setEstado('pendiente')
       avisar('ok', ok)
       return true
-    } catch {
+    } catch (err) {
+      console.error('[Criaturero] Falló una operación en Firebase:', err)
       setEstado(datos.current.sucio ? 'pendiente' : 'guardado')
-      avisar('error', fallo)
+      avisar('error', `${fallo}${err?.code ? ` (código: ${err.code})` : ''}`)
       return false
     } finally {
       enCurso.current = false

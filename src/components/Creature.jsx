@@ -417,7 +417,8 @@ const AURAS = {
 }
 
 // `silueta`: criatura todavía no descubierta, se muestra solo su contorno oscuro.
-export default function Creature({ clave, size = 96, silueta = false }) {
+// `genes`: variaciones de una criatura nacida de una cruza (tono de color y tamaño).
+export default function Creature({ clave, size = 96, silueta = false, genes = null }) {
   const Arte = ARTE[clave]
   const e = CRIATURAS[clave]
   if (!Arte || !e) return null
@@ -426,6 +427,7 @@ export default function Creature({ clave, size = 96, silueta = false }) {
     <svg
       width={size} height={(size * 150) / 156} viewBox="-78 -72 156 150" role="img"
       className={silueta ? 'silueta' : undefined}
+      style={!silueta && genes ? { filter: `hue-rotate(${genes.tono || 0}deg)`, transform: `scale(${(genes.tam || 100) / 100})` } : undefined}
       aria-label={silueta ? 'Criatura sin descubrir' : `${e.nombre}, ${e.animal} de ${e.elemento.toLowerCase()}`}
     >
       {aura && (

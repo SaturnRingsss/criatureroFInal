@@ -47,15 +47,25 @@ service cloud.firestore {
     // Estadísticas del dashboard: contadores enteros no negativos.
     function statsValidas(s) {
       return s is map
-        && s.keys().hasOnly(['porToques', 'porPasiva', 'huevos', 'liberadas', 'niveles', 'reinicios'])
+        && s.keys().hasOnly(['porToques', 'porPasiva', 'huevos', 'liberadas', 'niveles', 'reinicios', 'cruzas'])
         && campoOk(s, 'porToques', 9007199254740991) && campoOk(s, 'porPasiva', 9007199254740991)
         && campoOk(s, 'huevos', 9007199254740991) && campoOk(s, 'liberadas', 9007199254740991)
-        && campoOk(s, 'niveles', 9007199254740991) && campoOk(s, 'reinicios', 9007199254740991);
+        && campoOk(s, 'niveles', 9007199254740991) && campoOk(s, 'reinicios', 9007199254740991)
+        && campoOk(s, 'cruzas', 9007199254740991);
     }
 
     // Colección: lista de especies descubiertas (como máximo las 18).
     function descubiertasValidas(d) {
       return d is list && d.size() <= 18 && d.hasOnly(especies());
+    }
+
+    // Genes de una criatura nacida de una cruza: tono (-180 a 180), tamaño (85 a 115 %) y bonus (0 a 50 %).
+    function genesValidos(g) {
+      return g is map
+        && g.keys().hasOnly(['tono', 'tam', 'bonus'])
+        && g.tono is int && g.tono >= -180 && g.tono <= 180
+        && enteroEntre(g.tam, 85, 115)
+        && enteroEntre(g.bonus, 0, 50);
     }
 
     function usuarioValido(d) {
@@ -76,7 +86,9 @@ service cloud.firestore {
       match /criaturas/{id} {
         allow read: if esDueno(uid);
         allow create: if esDueno(uid)
-          && request.resource.data.keys().hasOnly(['nombre', 'especie', 'nivel', 'creadaEn'])
+          && request.resource.data.keys().hasOnly(['nombre', 'especie', 'nivel', 'creadaEn', 'genes', 'gen'])
+          && (!('genes' in request.resource.data) || genesValidos(request.resource.data.genes))
+          && (!('gen' in request.resource.data) || enteroEntre(request.resource.data.gen, 1, 99))
           && request.resource.data.nombre is string
           && request.resource.data.nombre.size() >= 1
           && request.resource.data.nombre.size() <= 14

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { onAuthStateChanged, signInAnonymously } from 'firebase/auth'
+import { GoogleAuthProvider, linkWithPopup, onAuthStateChanged, signOut } from 'firebase/auth'
 import {
   collection, doc, getDoc, onSnapshot, orderBy, query,
   serverTimestamp, setDoc, writeBatch,
@@ -10,11 +10,13 @@ import {
   bloqueo, chanceRacha, costoHuevo, costoMejora, costoNivel, factorOffline, fmt, fmtRate,
   factorManada, factorPasivo, golpesNecesarios, maxCriaturas, maxOfflineS, nivelMejora, poderToque, probabilidad,
   produccion, reembolso, sortear,
+  NIVEL_CRUZA, aporteDe, costoCruza, cruzar,
 } from './data'
 import Creature from './components/Creature'
 import Huevo from './components/Huevo'
 import Mejoras from './components/Mejoras'
 import Dashboard from './components/Dashboard'
+import Login, { mensajeAuth } from './components/Login'
 
 const TEXTO_ESTADO = {
   guardado: 'Guardado en Firebase',
@@ -55,6 +57,8 @@ function textoGolpes(h) {
 
 export default function App() {
   const [uid, setUid] = useState(null)
+  const [usuario, setUsuario] = useState(null) // { anonimo, nombre } de la sesión actual
+  const [sinSesion, setSinSesion] = useState(false) // true: mostrar la pantalla de ingreso
   const [cargando, setCargando] = useState(true)
   const [errorInicio, setErrorInicio] = useState('')
   const [pestana, setPestana] = useState('juego')
@@ -75,6 +79,9 @@ export default function App() {
   // Mejora: buscador y filtro por elemento en «Mi criaturero».
   const [busqueda, setBusqueda] = useState('')
   const [filtroElemento, setFiltroElemento] = useState('Todos')
+  // Mejora: cruza de criaturas (ids de los dos padres elegidos).
+  const [padreA, setPadreA] = useState('')
+  const [padreB, setPadreB] = useState('')
 
   // Fuente de verdad local: evita escribir en Firebase en cada toque. Se guarda cada 3 s.
   const datos = useRef({
@@ -115,18 +122,45 @@ export default function App() {
     setTimeout(() => setVibrar(false), 450)
   }, [avisar])
 
-  // 1. Identidad: cada navegador entra con una sesión anónima de Firebase Auth.
+  // 1. Identidad: si hay sesión (Google, mail o invitado) se carga su partida; si no, se muestra el ingreso.
   useEffect(() => {
-    return onAuthStateChanged(auth, async (user) => {
-      if (user) return setUid(user.uid)
-      try {
-        await signInAnonymously(auth)
-      } catch {
-        setErrorInicio('No se pudo iniciar sesión. Revisá que Authentication → Anónimo esté habilitado en Firebase.')
+    return onAuthStateChanged(auth, (user) => {
+      if (!user) {
+        setSinSesion(true)
         setCargando(false)
+        return
       }
+      setUsuario({ anonimo: user.isAnonymous, nombre: user.displayName || user.email || 'Invitado' })
+      setSinSesion(false)
+      setCargando(true)
+      setUid(user.uid)
     })
   }, [])
+
+  // Cerrar sesión: guarda lo pendiente y recarga para empezar limpio con otra cuenta.
+  const cerrarSesion = async () => {
+    if (usuario?.anonimo && !window.confirm('Estás jugando como invitado: si cerrás sesión vas a perder esta partida. ¿Cerrar igual? (Podés guardarla antes con Google.)')) return
+    try {
+      if (uid && datos.current.sucio) await setDoc(doc(db, 'users', uid), camposUsuario(datos.current), { merge: true })
+    } catch (err) {
+      console.error('[Criaturero] No se pudo guardar antes de salir:', err)
+    }
+    await signOut(auth)
+    window.location.reload()
+  }
+
+  // Invitado → cuenta de Google conservando la partida (mismo uid, mismos datos).
+  const vincularGoogle = async () => {
+    try {
+      const resultado = await linkWithPopup(auth.currentUser, new GoogleAuthProvider())
+      const u = resultado.user
+      setUsuario({ anonimo: false, nombre: u.displayName || u.email })
+      avisar('ok', 'Listo: tu partida quedó guardada en tu cuenta de Google.')
+    } catch (err) {
+      console.error('[Criaturero] Falló la vinculación:', err)
+      avisar('error', mensajeAuth(err))
+    }
+  }
 
   // 2. CONSULTAR: perfil (getDoc) y criaturas (onSnapshot en tiempo real).
   useEffect(() => {
@@ -397,6 +431,37 @@ export default function App() {
     })
   }
 
+  // CRUZA: dos criaturas de nivel 3 o más tienen una cría con genes mezclados (AGREGAR).
+  const aptas = criaturas.filter((c) => c.nivel >= NIVEL_CRUZA)
+  const a = aptas.find((c) => c.id === padreA)
+  const b = aptas.find((c) => c.id === padreB)
+  const costoDeCruza = a && b ? costoCruza(a, b, criaturas.length, mejoras) : 0
+
+  const cruzarCriaturas = async () => {
+    if (!a || !b) return avisar('error', 'Elegí dos criaturas distintas de nivel 3 o más.')
+    if (a.id === b.id) return avisar('error', 'Elegí dos criaturas distintas.')
+    if (lleno) return avisar('error', 'Tu criaturero está lleno. Liberá una criatura para hacer lugar a la cría.')
+    const falta = costoDeCruza - datos.current.energia
+    if (falta > 0) return sinEnergia(`Te faltan ${fmt(falta)} de energía para la cruza.`)
+    const cria = cruzar(a, b)
+    const especie = CRIATURAS[cria.especie]
+    const nombre = `${especie.nombre} G${cria.gen}`
+    const ref = doc(collection(db, 'users', uid, 'criaturas'))
+    const ok = await ejecutar({
+      aplicar: (x) => {
+        x.energia -= costoDeCruza
+        if (!x.descubiertas.includes(cria.especie)) x.descubiertas.push(cria.especie)
+        x.stats.cruzas = (x.stats.cruzas || 0) + 1
+      },
+      armar: (bt) => bt.set(ref, {
+        nombre, especie: cria.especie, nivel: 1, creadaEn: Date.now(), genes: cria.genes, gen: cria.gen,
+      }),
+      ok: `${cria.mutada ? '¡Mutación! ' : ''}Nació ${nombre}: +${cria.genes.bonus}% de aporte, tamaño ${cria.genes.tam}%.`,
+      fallo: 'No se pudo hacer la cruza. Probá de nuevo.',
+    })
+    if (ok) destacar(ref.id, 'nueva')
+  }
+
   // Mejoras del árbol
   const comprarMejora = async (k) => {
     const d = datos.current
@@ -432,6 +497,7 @@ export default function App() {
     if (ok) { resto.current = 0; setApodo(''); setPestana('juego') }
   }
 
+  if (sinSesion) return <Login />
   if (errorInicio) return <main className="centro"><p className="aviso error"><span className="icono" aria-hidden="true">!</span>{errorInicio}</p></main>
   if (cargando) {
     return (
@@ -449,6 +515,11 @@ export default function App() {
       <header className="cabecera">
         <h1>Criaturero</h1>
         <p className={`estado ${estado}`} aria-live="polite"><span className="punto" aria-hidden="true" />{TEXTO_ESTADO[estado]}</p>
+        <div className="cuenta">
+          <span className="quien">{usuario?.anonimo ? 'Invitado' : usuario?.nombre}</span>
+          {usuario?.anonimo && <button type="button" className="chip" onClick={vincularGoogle}>Guardar con Google</button>}
+          <button type="button" className="chip" onClick={cerrarSesion}>Cerrar sesión</button>
+        </div>
       </header>
 
       <section className={`panel energia ${vibrar ? 'vibrar' : ''}`}>
@@ -621,14 +692,15 @@ export default function App() {
                     const e = CRIATURAS[c.especie]
                     const enMaximo = c.nivel >= NIVEL_MAX
                     const marca = destacadas[c.id]
-                    const porSeg = factorPasivo(mejoras) * e.aporte * c.nivel * factorManada(mejoras, criaturas.length)
+                    const porSeg = factorPasivo(mejoras) * aporteDe(c) * factorManada(mejoras, criaturas.length)
                     return (
                       <li key={c.id} className={`criatura ${marca ? marca.tipo : ''}`} style={{ '--d': `${(i * 0.45) % 3}s` }}>
-                        <Creature clave={c.especie} size={90} />
+                        <Creature clave={c.especie} size={90} genes={c.genes} />
                         <div className="datos">
                           <strong>{c.nombre}</strong>
                           <span><span className={`rareza r-${e.rareza}`}>{RAREZAS[e.rareza]}</span> {e.elemento}, {e.animal}</span>
-                          <span>Nivel {c.nivel} de {NIVEL_MAX}, suma +{fmt(e.aporte * c.nivel)} por toque</span>
+                          <span>Nivel {c.nivel} de {NIVEL_MAX}, suma +{fmt(aporteDe(c))} por toque</span>
+                          {c.genes && <span className="genes">Generación {c.gen}: +{c.genes.bonus}% de aporte, tamaño {c.genes.tam}%</span>}
                           {porSeg > 0 && <span>Junta +{fmtRate(porSeg)} por segundo</span>}
                         </div>
                         <div className="acciones">
@@ -644,6 +716,45 @@ export default function App() {
                 </ul>
                 )}
                 </>
+              )}
+            </section>
+
+            <section className="panel" aria-labelledby="t-cruza">
+              <h2 id="t-cruza">Cruza de criaturas</h2>
+              <p className="ayuda">
+                Elegí dos criaturas de nivel {NIVEL_CRUZA} o más. La cría hereda la mezcla de sus genes (color, tamaño y
+                bonus de aporte) con una pequeña mutación al azar, y hay un 10% de chance de que nazca otra especie.
+              </p>
+              {aptas.length < 2 ? (
+                <p className="vacio">Necesitás al menos dos criaturas de nivel {NIVEL_CRUZA}. Ahora tenés {aptas.length}.</p>
+              ) : (
+                <div className="cruza">
+                  <label htmlFor="padre-a">Primera criatura</label>
+                  <select id="padre-a" value={padreA} onChange={(ev) => setPadreA(ev.target.value)}>
+                    <option value="">Elegí una…</option>
+                    {aptas.map((c) => (
+                      <option key={c.id} value={c.id} disabled={c.id === padreB}>{c.nombre} (nivel {c.nivel})</option>
+                    ))}
+                  </select>
+                  <label htmlFor="padre-b">Segunda criatura</label>
+                  <select id="padre-b" value={padreB} onChange={(ev) => setPadreB(ev.target.value)}>
+                    <option value="">Elegí una…</option>
+                    {aptas.map((c) => (
+                      <option key={c.id} value={c.id} disabled={c.id === padreA}>{c.nombre} (nivel {c.nivel})</option>
+                    ))}
+                  </select>
+                  {a && b && (
+                    <div className="padres" aria-hidden="true">
+                      <Creature clave={a.especie} size={70} genes={a.genes} />
+                      <span>+</span>
+                      <Creature clave={b.especie} size={70} genes={b.genes} />
+                    </div>
+                  )}
+                  <button onClick={cruzarCriaturas} disabled={ocupado || !a || !b}>
+                    {a && b ? `Cruzar (${fmt(costoDeCruza)})` : 'Cruzar'}
+                  </button>
+                  {lleno && <p className="ayuda">Tu criaturero está lleno: liberá una criatura para hacer lugar a la cría.</p>}
+                </div>
               )}
             </section>
           </>

@@ -152,7 +152,9 @@ export const factorManada = (m, n) => 1 + 0.05 * nivelMejora(m, 'manada') * n
 // ---------------------------------------------------------------------------
 // ECONOMÍA
 // ---------------------------------------------------------------------------
-export const suma = (lista) => lista.reduce((s, c) => s + CRIATURAS[c.especie].aporte * c.nivel, 0)
+// Aporte de una criatura: el de su especie por su nivel, más el bonus de sus genes (si nació de una cruza).
+export const aporteDe = (c) => CRIATURAS[c.especie].aporte * c.nivel * (1 + (c.genes?.bonus || 0) / 100)
+export const suma = (lista) => lista.reduce((s, c) => s + aporteDe(c), 0)
 
 // Energía por toque: base 1 + aporte de las criaturas, por el multiplicador de «Toque firme».
 export const poderToque = (lista, m) => Math.max(1, Math.round((1 + suma(lista)) * multToque(m)))
@@ -181,3 +183,41 @@ export function fmt(n) {
 
 // 0.5 -> 0,5 | 2 -> 2 | 1500 -> 1,5K
 export const fmtRate = (n) => (n < 10 ? n.toFixed(1).replace('.', ',').replace(/,0$/, '') : fmt(Math.round(n)))
+
+// ---------------------------------------------------------------------------
+// CRUZA DE CRIATURAS (algoritmo genético simple)
+// Cada criatura tiene genes: tono (color, en grados), tam (tamaño, en %) y bonus (% extra de aporte).
+// Las criaturas de huevo tienen los genes neutros. La cría hereda el promedio de sus padres
+// (recombinación) más una variación al azar (mutación), y puede mutar a otra especie.
+// ---------------------------------------------------------------------------
+export const NIVEL_CRUZA = 3
+export const GENES_BASE = { tono: 0, tam: 100, bonus: 0 }
+export const CHANCE_MUTACION = 0.1
+
+export const genesDe = (c) => ({ ...GENES_BASE, ...(c.genes || {}) })
+const entre = (min, max) => min + Math.random() * (max - min)
+const limitar = (v, min, max) => Math.max(min, Math.min(max, Math.round(v)))
+
+// Cuesta 1,5 veces el huevo más caro de los dos padres (con el mismo descuento y recargo que los huevos).
+export const costoCruza = (a, b, cantidad, m) => {
+  const huevoA = CRIATURAS[a.especie].huevo
+  const huevoB = CRIATURAS[b.especie].huevo
+  const caro = HUEVOS[huevoA].costo >= HUEVOS[huevoB].costo ? huevoA : huevoB
+  return Math.round(1.5 * costoHuevo(caro, cantidad, m))
+}
+
+export function cruzar(a, b) {
+  const ga = genesDe(a)
+  const gb = genesDe(b)
+  // Especie: la de uno de los padres, o una mutación a otra especie del huevo de alguno de ellos.
+  const mutada = Math.random() < CHANCE_MUTACION
+  const padre = Math.random() < 0.5 ? a : b
+  const especie = mutada ? sortear(CRIATURAS[padre.especie].huevo) : padre.especie
+  const genes = {
+    tono: limitar((ga.tono + gb.tono) / 2 + entre(-40, 40), -180, 180),
+    tam: limitar((ga.tam + gb.tam) / 2 + entre(-6, 6), 85, 115),
+    bonus: limitar((ga.bonus + gb.bonus) / 2 + entre(-3, 8), 0, 50),
+  }
+  const gen = Math.min(99, Math.max(a.gen || 1, b.gen || 1) + 1)
+  return { especie, genes, gen, mutada: mutada && especie !== a.especie && especie !== b.especie }
+}

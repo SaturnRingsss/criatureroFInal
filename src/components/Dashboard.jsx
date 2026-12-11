@@ -1,6 +1,6 @@
 import {
   CRIATURAS, HUEVOS, NIVEL_MAX, RAREZAS, TIPOS_HUEVO, TOTAL_NIVELES_MEJORAS,
-  fmt, fmtRate, maxCriaturas, poderToque, produccion, suma,
+  aporteDe, fmt, fmtRate, maxCriaturas, poderToque, produccion, suma,
 } from '../data'
 import Creature from './Creature'
 
@@ -28,6 +28,7 @@ export default function Dashboard({ energia, clicks, criaturas, mejoras, descubi
     ['Huevos abiertos', fmt(stats.huevos)],
     ['Niveles subidos', fmt(stats.niveles)],
     ['Criaturas liberadas', fmt(stats.liberadas)],
+    ['Cruzas', fmt(stats.cruzas || 0)],
   ]
 
   return (
@@ -92,7 +93,7 @@ export default function Dashboard({ energia, clicks, criaturas, mejoras, descubi
         ) : (
           <ul className="aportes">
             {criaturas.map((c) => {
-              const aporte = CRIATURAS[c.especie].aporte * c.nivel
+              const aporte = aporteDe(c)
               return (
                 <li key={c.id}>
                   <span>{c.nombre}, nivel {c.nivel} de {NIVEL_MAX}</span>

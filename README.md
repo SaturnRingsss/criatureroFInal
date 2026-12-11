@@ -64,6 +64,27 @@ Todos los valores están en `src/data.js`. Se calibraron con un simulador de jug
 
 Número flotante por toque, criaturas que respiran, huevo que cae y se sacude, nacimiento con chispas, salto al subir de nivel y vibración si falta energía (se desactivan con `prefers-reduced-motion`). Hay estado de guardado, pantalla de carga, avisos de éxito y error con botón para cerrar, y validación del apodo.
 
+## Mejoras de la corrección
+
+**Ingreso con cuenta (Firebase Authentication).** La app abre con una pantalla de ingreso con tres opciones:
+
+- **Continuar con Google:** integración con la API de autenticación de Google (`signInWithPopup` y `GoogleAuthProvider`).
+- **Mail y contraseña:** crear cuenta o ingresar (`createUserWithEmailAndPassword` y `signInWithEmailAndPassword`), con validación de los campos y mensajes de error claros.
+- **Jugar como invitado:** sesión anónima. Un invitado puede pasar su partida a una cuenta de Google con «Guardar con Google» (`linkWithPopup`), que conserva el mismo usuario y sus datos.
+
+Cada cuenta tiene su propia partida, porque los datos se guardan por `uid`. Así se puede pasar un usuario y contraseña de demo con una partida ya avanzada. Código: `src/components/Login.jsx` y el efecto de sesión en `src/App.jsx`.
+
+**Cruza de criaturas (algoritmo genético simple).** Dos criaturas de nivel 3 o más pueden tener una cría. Cada criatura tiene genes: `tono` (color), `tam` (tamaño) y `bonus` (% extra de aporte). La cría:
+
+- hereda el **promedio** de los genes de sus padres (recombinación),
+- suma una **variación al azar** (mutación),
+- tiene un 10 % de chance de nacer como **otra especie** del huevo de uno de sus padres,
+- es de la **generación** siguiente a la de sus padres (G2, G3…).
+
+Los genes cambian su apariencia (el tono rota los colores y el tamaño la escala) y su aporte, así que cada cría es única. La cruza cuesta 1,5 veces el huevo más caro de los padres. Código: `cruzar()` en `src/data.js` y la sección «Cruza de criaturas» en `src/App.jsx`.
+
+**Buscador en «Mi criaturero».** Filtra las criaturas por nombre o animal y por elemento, con `useState`, `filter` y `map`.
+
 ## Ejecutar en local
 
 1. `npm install`
@@ -74,8 +95,10 @@ Si cambiás `.env`, reiniciá el servidor.
 
 ## Configurar Firebase
 
+En Authentication → Sign-in method, habilitar **Anónimo**, **Correo electrónico/contraseña** y **Google**. Para el ingreso con Google, el dominio de Vercel tiene que estar en Authentication → Settings → Authorized domains.
+
 1. En Firebase Console, creá un proyecto y registrá una app web con el botón `</>`.
-2. Authentication → Método de acceso → habilitá **Anónimo**.
+2. Authentication → Método de acceso → habilitá **Anónimo**, **Correo electrónico/contraseña** y **Google**.
 3. Firestore Database → creá la base `(default)`, edición Standard, región São Paulo, en modo producción.
 4. Pestaña Reglas → pegá el contenido de `firestore.rules` y publicá. Las reglas no se despliegan con Vercel.
 
@@ -85,4 +108,4 @@ Si cambiás `.env`, reiniciá el servidor.
 2. En Settings → Environment Variables cargá las cuatro variables `VITE_FIREBASE_*` para Production.
 3. Desplegá. Si cambiás variables después, usá Redeploy.
 
-Cada identidad es anónima: abrir la app desde otro navegador o dispositivo muestra un criaturero nuevo.
+Con una cuenta de Google o de mail, la partida se puede seguir desde cualquier dispositivo. Como invitado, la partida queda solo en ese navegador.

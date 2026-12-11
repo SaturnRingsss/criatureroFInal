@@ -223,3 +223,28 @@ svg.silueta { filter: brightness(0); opacity: 0.22; }
 .chip { padding: 4px 12px; font-size: 0.85rem; background: #fff; box-shadow: none; }
 .chip.activa { background: var(--sol); box-shadow: 2px 2px 0 var(--tinta); }
 .conteo { font-size: 0.85rem; }
+
+/* Mejora: ingreso con Google, mail o invitado */
+.login { width: 100%; max-width: 420px; display: grid; gap: 12px; text-align: left; }
+.login-cabeza { display: flex; align-items: center; gap: 12px; }
+.login-cabeza h1 { margin: 0; }
+.login-cabeza p { margin: 4px 0 0; font-size: 0.95rem; }
+.google { display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; }
+.separador { display: flex; align-items: center; gap: 10px; margin: 2px 0; font-size: 0.85rem; }
+.separador::before, .separador::after { content: ''; flex: 1; border-top: 2px dashed var(--tinta); opacity: 0.4; }
+.modos { display: flex; gap: 6px; }
+.form-login { display: grid; gap: 6px; }
+.form-login label { font-weight: 700; font-size: 0.9rem; }
+.form-login button[type="submit"] { margin-top: 6px; }
+.aviso-inline { margin: 0; padding: 8px 12px; border: 2px solid #a12a22; border-radius: 12px; background: #fff4f3; color: #a12a22; font-weight: 700; font-size: 0.9rem; }
+.nota { margin: 0; font-size: 0.8rem; text-align: center; }
+.cuenta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; width: 100%; }
+.quien { font-weight: 700; font-size: 0.9rem; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+
+/* Mejora: cruza de criaturas */
+.cruza { display: grid; gap: 6px; margin-top: 8px; }
+.cruza label { font-weight: 700; font-size: 0.9rem; }
+.cruza select { font: 600 1rem 'Nunito', sans-serif; color: var(--tinta); padding: 8px 10px; border: 3px solid var(--tinta); border-radius: 12px; background: #fff; }
+.cruza button { margin-top: 6px; }
+.padres { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 1.6rem; font-weight: 800; }
+.genes { font-size: 0.8rem; font-weight: 700; color: #6b4ea0; }

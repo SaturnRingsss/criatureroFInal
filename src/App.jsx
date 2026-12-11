@@ -72,6 +72,9 @@ export default function App() {
   const [flotantes, setFlotantes] = useState([])
   const [destacadas, setDestacadas] = useState({})
   const [vibrar, setVibrar] = useState(false)
+  // Mejora: buscador y filtro por elemento en «Mi criaturero».
+  const [busqueda, setBusqueda] = useState('')
+  const [filtroElemento, setFiltroElemento] = useState('Todos')
 
   // Fuente de verdad local: evita escribir en Firebase en cada toque. Se guarda cada 3 s.
   const datos = useRef({
@@ -242,6 +245,15 @@ export default function App() {
   const porSegundo = produccion(criaturas, mejoras)
   const lugares = maxCriaturas(mejoras)
   const nacido = huevo && huevo.golpes >= huevo.necesarios
+  // Elementos de las criaturas que tenés, sin repetir, para los botones del filtro.
+  const elementos = ['Todos', ...new Set(criaturas.map((c) => CRIATURAS[c.especie].elemento))]
+  const criaturasFiltradas = criaturas.filter((c) => {
+    const e = CRIATURAS[c.especie]
+    const coincideElemento = filtroElemento === 'Todos' || e.elemento === filtroElemento
+    const texto = busqueda.trim().toLowerCase()
+    const coincideTexto = c.nombre.toLowerCase().includes(texto) || e.animal.toLowerCase().includes(texto)
+    return coincideElemento && coincideTexto
+  })
   const lleno = criaturas.length >= lugares
   const errorApodo = APODO_OK.test(apodo) ? '' : 'Usá solo letras, números y espacios.'
 
@@ -573,8 +585,39 @@ export default function App() {
               {criaturas.length === 0 ? (
                 <p className="vacio">Todavía no tenés criaturas. Juntá {fmt(costoHuevo('bosque', 0, mejoras))} de energía y comprá tu primer huevo.</p>
               ) : (
+                <>
+                <div className="filtros">
+                  <label htmlFor="buscar-criatura">Buscar por nombre o animal</label>
+                  <input
+                    id="buscar-criatura" type="search" value={busqueda} autoComplete="off"
+                    placeholder="Ej.: Pardín, oso…"
+                    onChange={(evento) => setBusqueda(evento.target.value)}
+                  />
+                  <div className="chips" role="group" aria-label="Filtrar por elemento">
+                    {elementos.map((el) => (
+                      <button
+                        key={el} type="button" aria-pressed={filtroElemento === el}
+                        className={filtroElemento === el ? 'chip activa' : 'chip'}
+                        onClick={() => setFiltroElemento(el)}
+                      >
+                        {el}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="conteo" aria-live="polite">
+                    Mostrando {criaturasFiltradas.length} de {criaturas.length}
+                  </p>
+                </div>
+                {criaturasFiltradas.length === 0 ? (
+                  <p className="vacio">
+                    Ninguna criatura coincide con la búsqueda.{' '}
+                    <button type="button" className="suave" onClick={() => { setBusqueda(''); setFiltroElemento('Todos') }}>
+                      Limpiar filtros
+                    </button>
+                  </p>
+                ) : (
                 <ul className="lista">
-                  {criaturas.map((c, i) => {
+                  {criaturasFiltradas.map((c, i) => {
                     const e = CRIATURAS[c.especie]
                     const enMaximo = c.nivel >= NIVEL_MAX
                     const marca = destacadas[c.id]
@@ -599,6 +642,8 @@ export default function App() {
                     )
                   })}
                 </ul>
+                )}
+                </>
               )}
             </section>
           </>

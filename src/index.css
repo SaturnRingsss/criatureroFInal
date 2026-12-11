@@ -215,3 +215,11 @@ svg.silueta { filter: brightness(0); opacity: 0.22; }
 .aportes small { opacity: 0.85; }
 
 .peligro { border-color: #a12a22; box-shadow: 4px 4px 0 #a12a22; }
+
+/* Mejora: buscador y filtro por elemento en «Mi criaturero» */
+.filtros { display: grid; gap: 8px; margin-top: 12px; }
+.filtros label { font-weight: 700; font-size: 0.9rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 4px 12px; font-size: 0.85rem; background: #fff; box-shadow: none; }
+.chip.activa { background: var(--sol); box-shadow: 2px 2px 0 var(--tinta); }
+.conteo { font-size: 0.85rem; }
